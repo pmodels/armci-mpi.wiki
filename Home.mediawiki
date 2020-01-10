@@ -1,0 +1,132 @@
+= Overview =
+
+ARMCI-MPI is a completely rewritten implementation of the [http://www.emsl.pnl.gov/docs/parsoft/armci/ ARMCI] one-sided communication interface that uses MPI RMA for one-sided communication.
+
+ARMCI-MPI is nearly feature-complete with respect to ARMCI as provided in Global Arrays 5.0, but due to recent refactoring, does not work with Global Arrays 5.1.  However, when used with Global Arrays 5.0, ARMCI-MPI passes all of the valid ARMCI and Global Arrays tests (some tests are invalid due to incorrect usage or assumptions).  As of Global Arrays 5.2, ARMCI-MPI can be easily configured to work with GA and all the valid tests pass.
+
+Finally, and of utmost important to the chemistry community, [http://www.nwchem-sw.org/index.php/Main_Page NWChem] (version 5.1.1, 6.0 and 6.3) has been tested extensively using ARMCI-MPI across a wide variety of systems.  It is used extensively on Blue Gene/P and Blue Gene/Q systems at [http://www.alcf.anl.gov/ ALCF] and on Cray XE6 and XC30 systems at [http://www.nersc.gov/ NERSC].  On InfiniBand, substantially larger jobs are possible than with the native conduit due to MPI's more careful use of registered pages.
+
+== Developers ==
+
+[http://www.linkedin.com/pub/james-dinan/1/b8a/a88/ Jim Dinan] wrote ARMCI-MPI with assistance from [http://www.mcs.anl.gov/~balaji/ Pavan Balaji] and [http://jeffhammond.github.io/ Jeff Hammond].  
+
+Jeff Hammond took over development responsibilities in May 2013 and wrote the MPI-3 implementation.
+
+== Details ==
+
+Please see the first [http://dx.doi.org/10.1109/IPDPS.2012.72 ARMCI-MPI paper] ([http://www.mcs.anl.gov/publications/paper_detail.php?id=1535 preprint]) from [http://www.ipdps.org/ipdps2012/ IPDPS 2012] for a detailed description and performance data of the MPI-2 implementation.
+
+The implementation details of MPI-3 RMA in MPICH can be found in [http://www.mcs.anl.gov/uploads/cels/papers/P4014-0113.pdf this paper].
+
+== User Success ==
+
+This is not necessarily an inclusive list, but these are some scientific achievements enabled by ARMCI-MPI.
+
+=== NWChem ===
+
+* Lucas Koziol and Miguel A. Morales. ''J. Chem. Phys.'' '''140''', 224316 (2014) [http://dx.doi.org/10.1063/1.4880275 A Fixed-Node Diffusion Monte Carlo Study of the 1,2,3-Tridehydrobenzene Triradical]
+
+=== Other Applications ===
+
+* Yuki Kurashige, Garnet Kin-Lic Chan and Takeshi Yanai.  ''Nature Chemistry'' '''5''', 660–666 (2013). [http://dx.doi.org/10.1038/nchem.1677  Entangled quantum electronic wavefunctions of the Mn4CaO5 cluster in photosystem II]
+
+= Using ARMCI-MPI =
+
+== Source Code ==
+
+The ARMCI-MPI repo recently moved to http://git.mpich.org/armci-mpi.git/.  You can obtain the source by cloning the repository like this:
+<pre>
+git clone git://git.mpich.org/armci-mpi.git || git clone http://git.mpich.org/armci-mpi.git
+</pre>
+
+We do not provided downloadable tarballs at the moment.  You can request one if you need it.  In most cases, the challenge of building from the Git repo is out-of-date Autotools.  This issue can be solved using the information found [https://github.com/jeffhammond/HPCInfo/wiki/Autotools here].
+
+== Installation ==
+
+Please modify configure options as appropriate...
+<pre>
+./configure CC=mpicc --enable-g --prefix=$HOME/INSTALL
+make
+make check
+make install
+</pre>
+
+== NWChem ==
+
+See [[NWChem]] for complete details on building NWChem against ARMCI-MPI.
+
+== Bugs ==
+
+If you would like to report a bug or feature request, please see the [https://trac.mpich.org/projects/armci-mpi Trac page].
+
+== MPI-3 Support ==
+
+=== Building ===
+
+* Switch to the <tt>mpi3rma</tt> branch of ARMCI-MPI.
+
+=== Implementations ===
+
+We have tested against the following implementations:
+* MPICH 3.0.4 and later on Mac, Linux SMPs and SGI SMPs.
+* MVAPICH2 2.0a and later on Linux InfiniBand clusters.
+* CrayMPI 6.1.0 and later on Cray XC30.
+* SGI MPT 2.09 on SGI SMPs.
+* OpenMPI development version on Mac.
+
+== Erratum ==
+
+=== MVAPICH2  ===
+
+Both of these issues were relevant to MVAPICH2 2.0, so if you are using a different version, you might want to not set them, i.e. use the defaults, until you encounter a problem.  As always, the MVAPICH user (discuss) list is an excellent place for questions related to MVAPICH problems.
+
+While we think the following issues are network-dependent, they may not be.  It is merely that we have only observed these issues on systems that have these networks; however, this could be a coincidence.
+
+==== Mellanox ====
+
+When you are using a lot of memory in a GA code, perhaps half or more, you will likely need the following environment variable:
+<pre>
+MV2_USE_LAZY_MEM_UNREGISTER=0
+</pre>
+
+==== Qlogic PSM ====
+
+Use one of the following for now:
+<pre>
+MV2_USE_SLOT_SHMEM_COLL=0
+</pre>
+or
+<pre>
+MV2_SHMEM_COLL_NUM_COMM=$N
+</pre>
+where <tt>N</tt> is the max number of <tt>MPI_Win</tt> you will use, which might need to be 1000 in the case of GA codes.
+
+=== SGI (MPI-3 only) ===
+
+For some reason, <tt>mpicc</tt> does not provide the necessary headers or libraries to run with MPI-3 support.  One has to set them manually.
+<pre>
+~/ARMCI-MPI/git/build-sgi-mpt-2.09> module load mpt && \
+../configure CC=gcc \
+CFLAGS="-I/sw/sdev/mpt-x86_64/2.09-p11049/include" \
+LDFLAGS="-L/sw/sdev/mpt-x86_64/2.09-p11049/lib -lmpi" \
+--enable-g && \
+make -j16 check MPIEXEC="mpirun -np 4"
+</pre>
+
+On shared-memory machines like SGI UV1000, we find that MPICH is faster than MPT.  We have no experience with MPT on any other SGI platform.
+
+=== OpenMPI ===
+
+==== MPI-2 ====
+
+You have to disable datatypes.  This may or may not be done automatically by ARMCI-MPI in the MPI-2 branch (master at the moment).
+
+==== MPI-3 ====
+
+See https://svn.open-mpi.org/trac/ompi/ticket/4438 for the latest status with OpenMPI.  As of 27 March 2014, the MPI-3 version of ARMCI-MPI works when datatypes are avoided.  Avoidance of datatypes is set as the default when ARMCI-MPI detects that it is being compiled against OpenMPI, so you should only see a problem if you explicitly request datatypes at runtime.
+
+= Mailing Lists =
+
+Users of ARMCI-MPI should subscribe to [https://lists.mpich.org/mailman/listinfo/armci-discuss armci-discuss@lists.mpich.org].
+
+If you are a developer of ARMCI-MPI, you will be subscribed to the developer list.
